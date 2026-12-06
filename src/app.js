@@ -2,7 +2,7 @@ import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express from 'express';
 import { corsOptions } from './config/cors.js';
-import { getDatabaseStatus } from './config/db.js';
+import { connectDatabase, getDatabaseStatus } from './config/db.js';
 import { env } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { authRouter } from './routes/authRoutes.js';
@@ -31,10 +31,22 @@ export function createApp({ authRoutes = authRouter } = {}) {
     });
   });
 
-  app.use('/api/auth', authRoutes);
+  app.use(async (_req, _res, next) => {
+    try {
+      await connectDatabase();
+      next();
+    } catch (error) {
+      next(error);
+    }
+  });
+
+ app.use('/api/auth', authRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
 
   return app;
 }
+
+export const app = createApp();
+export default app;

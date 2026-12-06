@@ -1,4 +1,12 @@
+import { env } from './env.js';
+
+const allowedOrigins = [
+  'http://localhost:5173',
+  'https://sahulat-lovat.vercel.app',
+  env.frontendUrl,
+];
+
 export const corsOptions = {
-  origin: process.env.FRONTEND_URL || 'http://localhost:5173',
+  origin: allowedOrigins,
   credentials: true,
 };

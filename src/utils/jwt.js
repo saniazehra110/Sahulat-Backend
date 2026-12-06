@@ -9,7 +9,7 @@ const REFRESH_TOKEN_USE = 'refresh';
 
 function requireSecret(secret, name) {
   if (!secret) {
-    throw new AppError(`${name} is not configured`, 500, 'JWT_CONFIGURATION_ERROR');
+    throw new AppError(`Missing env: ${name}`, 500, 'JWT_CONFIGURATION_ERROR');
   }
   return secret;
 }

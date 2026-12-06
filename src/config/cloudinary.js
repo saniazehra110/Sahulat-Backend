@@ -2,22 +2,23 @@ import { v2 as cloudinary } from 'cloudinary';
 import { env } from './env.js';
 import { AppError } from '../utils/errors.js';
 
-export function configureCloudinary() {
-  const credentials = [
-    env.cloudinaryCloudName,
-    env.cloudinaryApiKey,
-    env.cloudinaryApiSecret,
-  ];
-  const configuredCount = credentials.filter(Boolean).length;
+let cloudinaryConfigured = false;
 
-  if (configuredCount === 0) {
-    console.warn('[Sahulat Cloudinary] Credentials are not configured; uploads are unavailable.');
-    return false;
+export function configureCloudinary() {
+  if (cloudinaryConfigured) {
+    return true;
   }
-  if (configuredCount !== credentials.length) {
+
+  const credentials = [
+    ['CLOUDINARY_CLOUD_NAME', env.cloudinaryCloudName],
+    ['CLOUDINARY_API_KEY', env.cloudinaryApiKey],
+    ['CLOUDINARY_API_SECRET', env.cloudinaryApiSecret],
+  ];
+  const missing = credentials.filter(([, value]) => !value).map(([name]) => name);
+  if (missing.length > 0) {
     throw new AppError(
-      'Cloudinary configuration is incomplete',
-      500,
+      `Missing env: ${missing.join(', ')}`,
+      503,
       'CLOUDINARY_CONFIGURATION_ERROR'
     );
   }
@@ -29,5 +30,6 @@ export function configureCloudinary() {
     secure: true,
   });
 
+  cloudinaryConfigured = true;
   return true;
 }

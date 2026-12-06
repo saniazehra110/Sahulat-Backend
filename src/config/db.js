@@ -1,4 +1,6 @@
 import mongoose from 'mongoose';
+import dns from 'node:dns';
+dns.setServers(['8.8.8.8', '1.1.1.1']);
 import { AppError } from '../utils/errors.js';
 import { env } from './env.js';
 
@@ -7,8 +9,33 @@ const dbStatus = {
   state: 'disconnected',
   replicaSetSupported: false,
   replicaSetName: null,
-  message: 'MONGODB_URI not configured',
+  message: 'MongoDB is not connected',
 };
+
+const connectionCache =
+  globalThis.__sahulatMongoConnection ||
+  (globalThis.__sahulatMongoConnection = { promise: null, info: null });
+
+function updateStatus(info) {
+  dbStatus.connected = true;
+  dbStatus.state = 'connected';
+  dbStatus.replicaSetSupported = info.replicaSetSupported;
+  dbStatus.replicaSetName = info.replicaSetName;
+  dbStatus.message = info.replicaSetSupported
+    ? `Connected to MongoDB Replica Set (${info.replicaSetName || 'sharded'})`
+    : 'Connected to standalone MongoDB; multi-document ACID transactions require a Replica Set.';
+}
+
+async function inspectConnection() {
+  const adminDb = mongoose.connection.db?.admin();
+  const helloResult = adminDb ? await adminDb.command({ hello: 1 }) : null;
+  const replicaSetName = helloResult?.setName ? String(helloResult.setName) : null;
+
+  return {
+    replicaSetName,
+    replicaSetSupported: Boolean(replicaSetName || helloResult?.msg === 'isdbgrid'),
+  };
+}
 
 export function getDatabaseStatus() {
   return { ...dbStatus };
@@ -19,43 +46,52 @@ export async function connectDatabase() {
     dbStatus.connected = false;
     dbStatus.state = 'unconfigured';
     dbStatus.replicaSetSupported = false;
-    dbStatus.message = 'MONGODB_URI is not set in environment variables.';
-    console.log(`[Sahulat DB] ${dbStatus.message}`);
+    dbStatus.replicaSetName = null;
+    dbStatus.message = 'Missing env: MONGODB_URI';
+    throw new AppError(dbStatus.message, 503, 'MONGODB_URI_MISSING');
+  }
+
+  if (mongoose.connection.readyState === 1 && connectionCache.info) {
+    updateStatus(connectionCache.info);
     return getDatabaseStatus();
   }
 
-  try {
-    await mongoose.connect(env.mongoUri, {
-      serverSelectionTimeoutMS: 8000,
-    });
-
-    const adminDb = mongoose.connection.db?.admin();
-    const helloResult = adminDb ? await adminDb.command({ hello: 1 }) : null;
-    const replicaSetName = helloResult?.setName ? String(helloResult.setName) : null;
-    const replicaSetSupported = Boolean(replicaSetName || helloResult?.msg === 'isdbgrid');
-
-    dbStatus.connected = true;
-    dbStatus.state = 'connected';
-    dbStatus.replicaSetSupported = replicaSetSupported;
-    dbStatus.replicaSetName = replicaSetName;
-    dbStatus.message = replicaSetSupported
-      ? `Connected to MongoDB Replica Set (${replicaSetName || 'sharded'})`
-      : 'Connected to standalone MongoDB; multi-document ACID transactions require a Replica Set.';
-
-    if (!replicaSetSupported) {
-      console.warn(`[Sahulat DB] WARNING: ${dbStatus.message}`);
-    } else {
-      console.log(`[Sahulat DB] ${dbStatus.message}`);
-    }
-  } catch (error) {
-    const errMsg = error instanceof Error ? error.message : 'Unknown connection error';
-    dbStatus.connected = false;
-    dbStatus.state = 'error';
-    dbStatus.replicaSetSupported = false;
-    dbStatus.message = errMsg;
-    console.error(`[Sahulat DB] Connection failed: ${errMsg}`);
+  if (mongoose.connection.readyState === 0 && connectionCache.info) {
+    connectionCache.promise = null;
+    connectionCache.info = null;
   }
 
+  if (!connectionCache.promise) {
+    connectionCache.promise = mongoose
+      .connect(env.mongoUri, { serverSelectionTimeoutMS: 8000 })
+      .then(inspectConnection)
+      .then((info) => {
+        connectionCache.info = info;
+        return info;
+      })
+      .catch((error) => {
+        connectionCache.promise = null;
+        connectionCache.info = null;
+        dbStatus.connected = false;
+        dbStatus.state = 'error';
+        dbStatus.replicaSetSupported = false;
+        dbStatus.replicaSetName = null;
+        dbStatus.message = 'MongoDB connection failed';
+       
+        console.error(
+          '[Sahulat DB] MongoDB connection failed:',
+          error?.name || 'Error',
+          error?.code || 'unknown',
+          '-',
+          error?.message
+        );
+     
+        throw new AppError('MongoDB connection failed', 503, 'DB_CONNECTION_FAILED');
+      });
+  }
+
+  const info = await connectionCache.promise;
+  updateStatus(info);
   return getDatabaseStatus();
 }
 
@@ -93,9 +129,12 @@ export async function runInTransaction(work) {
 export async function disconnectDatabase() {
   if (mongoose.connection.readyState !== 0) {
     await mongoose.disconnect();
-    dbStatus.connected = false;
-    dbStatus.state = 'disconnected';
-    dbStatus.replicaSetSupported = false;
-    dbStatus.replicaSetName = null;
   }
+  connectionCache.promise = null;
+  connectionCache.info = null;
+  dbStatus.connected = false;
+  dbStatus.state = 'disconnected';
+  dbStatus.replicaSetSupported = false;
+  dbStatus.replicaSetName = null;
+  dbStatus.message = 'MongoDB is not connected';
 }

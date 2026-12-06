@@ -7,6 +7,7 @@ export const env = {
   mongoUri: process.env.MONGODB_URI || '',
   port: Number.parseInt(process.env.BACKEND_PORT || '5000', 10),
   nodeEnv: process.env.NODE_ENV || 'development',
+  frontendUrl: process.env.FRONTEND_URL || 'http://localhost:5173',
   jwtRefreshExpires,
   adminInviteCode,
   jwtSecret: process.env.JWT_SECRET || '',
