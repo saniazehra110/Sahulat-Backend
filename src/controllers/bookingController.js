@@ -49,9 +49,10 @@ const defaultStore = {
   findBooking: (bookingId, session) => Booking.findById(bookingId).session(session || null),
   createBooking: (data, session) =>
     Booking.create([data], { session }).then(([booking]) => booking),
-  createSlots: (slots, session) => BookingSlot.create(slots, { session }),
+  createSlots: (slots, session) =>
+  BookingSlot.create(slots, { session, ordered: true }),
   createNotification: (data, session) =>
-    Notification.create([data], { session }).then(([notification]) => notification),
+  Notification.create([data], { session, ordered: true }).then(([notification]) => notification),
   updateBooking: (bookingId, expectedStatus, data, session) =>
     Booking.findOneAndUpdate(
       { _id: bookingId, status: expectedStatus },
