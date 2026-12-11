@@ -31,6 +31,36 @@ export async function requireAuth(req, _res, next) {
   }
 }
 
+export function requireAdmin(req, _res, next) {
+  if (!req.user) {
+    return next(new UnauthorizedError('Authentication is required'));
+  }
+  if (req.user.role !== 'admin') {
+    return next(new ForbiddenError('Admin access is required'));
+  }
+  return next();
+}
+
+export function requireProvider(req, _res, next) {
+  if (!req.user) {
+    return next(new UnauthorizedError('Authentication is required'));
+  }
+  if (req.user.role !== 'provider') {
+    return next(new ForbiddenError('Provider access is required'));
+  }
+  return next();
+}
+
+export function requireCustomer(req, _res, next) {
+  if (!req.user) {
+    return next(new UnauthorizedError('Authentication is required'));
+  }
+  if (req.user.role !== 'customer') {
+    return next(new ForbiddenError('Customer access is required'));
+  }
+  return next();
+}
+
 export function sanitizeProviderProfileForViewer(profile, viewerRole) {
   if (!profile || viewerRole !== 'provider') {
     return null;

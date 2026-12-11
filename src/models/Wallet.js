@@ -14,6 +14,13 @@ const walletSchema = new mongoose.Schema(
       enum: ROLES,
       required: true,
     },
+    balancePaise: {
+      type: Number,
+      required: true,
+      default: 0,
+      min: 0,
+      validate: Number.isSafeInteger,
+    },
   },
   {
     timestamps: true,

@@ -42,6 +42,23 @@ const serviceSchema = new mongoose.Schema(
       required: [true, 'Service price in PKR is required'],
       min: [1, 'Service price must be positive'],
     },
+    pricingType: {
+      type: String,
+      enum: ['fixed', 'hourly'],
+      default: 'fixed',
+      required: true,
+    },
+    durationMinutes: {
+      type: Number,
+      required: true,
+      default: 60,
+      min: 15,
+      max: 480,
+      validate: {
+        validator: (value) => Number.isInteger(value) && value % 15 === 0,
+        message: 'Service duration must be in 15-minute increments',
+      },
+    },
     durationLabel: {
       type: String,
       trim: true,
